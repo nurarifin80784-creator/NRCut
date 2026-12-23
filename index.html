@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NRcut - Video Editor</title>
+  <title>NRcut - Pro Video Editor</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <!-- FFmpeg.wasm UMD -->
@@ -16,8 +16,10 @@
     <div class="brand">
       <img id="appLogo" src="https://via.placeholder.com/36/00d4ff/000000?text=NR" alt="Logo" />
       <span id="appName">NRcut</span>
+      <span class="badge-pro">PRO</span>
     </div>
     <div class="top-actions">
+      <button id="btnSnapshot" class="btn-secondary" title="Ambil Screenshot Frame"><i class="fa-solid fa-camera"></i> Snapshot</button>
       <button id="btnAdmin" class="btn-secondary"><i class="fa-solid fa-user-shield"></i> Admin Panel</button>
       <button id="btnExport" class="btn-primary"><i class="fa-solid fa-download"></i> Render & Download MP4</button>
     </div>
@@ -29,8 +31,9 @@
     <aside class="sidebar">
       <button class="tool-tab active" data-tab="media"><i class="fa-solid fa-photo-film"></i> Media</button>
       <button class="tool-tab" data-tab="filter"><i class="fa-solid fa-wand-magic-sparkles"></i> Filter</button>
+      <button class="tool-tab" data-tab="transform"><i class="fa-solid fa-crop-simple"></i> Kanvas</button>
       <button class="tool-tab" data-tab="text"><i class="fa-solid fa-font"></i> Teks</button>
-      <button class="tool-tab" data-tab="speed"><i class="fa-solid fa-gauge-high"></i> Kecepatan</button>
+      <button class="tool-tab" data-tab="audio"><i class="fa-solid fa-music"></i> Audio</button>
       <button class="tool-tab" data-tab="trim"><i class="fa-solid fa-scissors"></i> Potong</button>
     </aside>
 
@@ -44,41 +47,103 @@
           <span>Pilih Video (MP4 / WebM)</span>
           <input type="file" id="videoUpload" accept="video/*" hidden />
         </label>
-        <p class="hint">Video dirender langsung di browser menggunakan <b>ffmpeg.wasm</b>.</p>
+        <div class="info-box">
+          <b>Shortcut Keyboard:</b><br/>
+          • <code>Spasi</code> : Play / Pause<br/>
+          • <code>←</code> / <code>→</code> : Geser ±2 detik<br/>
+          • <code>M</code> : Mute / Unmute
+        </div>
       </div>
 
-      <!-- Filter -->
+      <!-- Filter & Preset -->
       <div class="panel-content" id="tab-filter">
-        <h3>Filter & Warna</h3>
+        <h3>Preset Sinematik</h3>
+        <div class="preset-grid">
+          <button class="preset-btn active" data-preset="normal">Normal</button>
+          <button class="preset-btn" data-preset="cinematic">Cinematic</button>
+          <button class="preset-btn" data-preset="vintage">Vintage</button>
+          <button class="preset-btn" data-preset="cyberpunk">Cyberpunk</button>
+          <button class="preset-btn" data-preset="noir">Noir B&W</button>
+          <button class="preset-btn" data-preset="sunset">Sunset</button>
+        </div>
+
+        <h3 style="margin-top:16px;">Penyesuaian Manual</h3>
         <div class="control-group">
-          <label>Kecerahan (Brightness): <span id="valBright">100%</span></label>
+          <label>Kecerahan: <span id="valBright">100%</span></label>
           <input type="range" id="brightness" min="0" max="200" value="100" />
         </div>
         <div class="control-group">
-          <label>Kontras (Contrast): <span id="valContrast">100%</span></label>
+          <label>Kontras: <span id="valContrast">100%</span></label>
           <input type="range" id="contrast" min="0" max="200" value="100" />
         </div>
         <div class="control-group">
-          <label>Saturasi (Saturation): <span id="valSaturate">100%</span></label>
+          <label>Saturasi: <span id="valSaturate">100%</span></label>
           <input type="range" id="saturate" min="0" max="200" value="100" />
         </div>
         <div class="control-group">
-          <label>Hitam Putih (Grayscale): <span id="valGray">0%</span></label>
+          <label>Grayscale: <span id="valGray">0%</span></label>
           <input type="range" id="grayscale" min="0" max="100" value="0" />
+        </div>
+        <div class="control-group">
+          <label>Sepia: <span id="valSepia">0%</span></label>
+          <input type="range" id="sepia" min="0" max="100" value="0" />
         </div>
         <div class="control-group">
           <label>Blur: <span id="valBlur">0px</span></label>
           <input type="range" id="blur" min="0" max="10" value="0" />
         </div>
+        <div class="control-group checkbox-row">
+          <input type="checkbox" id="toggleVignette" />
+          <label for="toggleVignette">Efek Vignette (Sudut Gelap)</label>
+        </div>
         <button id="btnResetFilter" class="btn-secondary full">Reset Filter</button>
       </div>
 
-      <!-- Text -->
+      <!-- Transform & Aspect Ratio -->
+      <div class="panel-content" id="tab-transform">
+        <h3>Rasio Aspek Kanvas</h3>
+        <div class="preset-grid">
+          <button class="ratio-btn active" data-ratio="16/9">16:9<br/><small>YouTube</small></button>
+          <button class="ratio-btn" data-ratio="9/16">9:16<br/><small>TikTok/Reels</small></button>
+          <button class="ratio-btn" data-ratio="1/1">1:1<br/><small>Square</small></button>
+          <button class="ratio-btn" data-ratio="4/5">4:5<br/><small>Portrait</small></button>
+        </div>
+
+        <h3 style="margin-top:16px;">Transformasi</h3>
+        <div class="control-group">
+          <label>Zoom / Scale: <span id="valScale">100%</span></label>
+          <input type="range" id="videoScale" min="50" max="200" value="100" />
+        </div>
+        <div class="btn-row">
+          <button id="btnFlipH" class="btn-secondary"><i class="fa-solid fa-left-right"></i> Flip</button>
+          <button id="btnRotate" class="btn-secondary"><i class="fa-solid fa-rotate-right"></i> Putar 90°</button>
+        </div>
+
+        <h3 style="margin-top:16px;">Transisi (Render MP4)</h3>
+        <div class="control-group">
+          <label>Fade In (detik): <span id="valFadeIn">0s</span></label>
+          <input type="range" id="fadeIn" min="0" max="3" step="0.5" value="0" />
+        </div>
+        <div class="control-group">
+          <label>Fade Out (detik): <span id="valFadeOut">0s</span></label>
+          <input type="range" id="fadeOut" min="0" max="3" step="0.5" value="0" />
+        </div>
+      </div>
+
+      <!-- Text & Watermark -->
       <div class="panel-content" id="tab-text">
         <h3>Teks Overlay</h3>
         <div class="control-group">
           <label>Isi Teks (Preview)</label>
           <input type="text" id="overlayText" placeholder="Contoh: Dibuat dengan NRcut" />
+        </div>
+        <div class="control-group">
+          <label>Posisi Teks</label>
+          <select id="textPosition">
+            <option value="bottom">Bawah</option>
+            <option value="center">Tengah</option>
+            <option value="top">Atas</option>
+          </select>
         </div>
         <div class="control-group">
           <label>Warna Teks</label>
@@ -88,21 +153,35 @@
           <label>Ukuran Teks: <span id="valFontSize">28px</span></label>
           <input type="range" id="textSize" min="14" max="72" value="28" />
         </div>
-        <p class="hint">Catatan: Teks tampil di preview. Filter, trim, kecepatan & volume ikut dirender ke MP4.</p>
+        <div class="control-group checkbox-row">
+          <input type="checkbox" id="toggleWatermark" />
+          <label for="toggleWatermark">Tampilkan Watermark Logo</label>
+        </div>
       </div>
 
-      <!-- Speed -->
-      <div class="panel-content" id="tab-speed">
-        <h3>Kecepatan & Audio</h3>
+      <!-- Audio & Speed -->
+      <div class="panel-content" id="tab-audio">
+        <h3>Kecepatan & Audio Asli</h3>
         <div class="control-group">
           <label>Kecepatan Putar: <span id="valSpeed">1.0x</span></label>
           <input type="range" id="playbackRate" min="0.5" max="2.0" step="0.1" value="1.0" />
         </div>
         <div class="control-group">
-          <label>Volume: <span id="valVolume">100%</span></label>
+          <label>Volume Video: <span id="valVolume">100%</span></label>
           <input type="range" id="volumeControl" min="0" max="1" step="0.05" value="1" />
         </div>
-        <button id="btnMute" class="btn-secondary full"><i class="fa-solid fa-volume-xmark"></i> Mute / Unmute</button>
+        <button id="btnMute" class="btn-secondary full"><i class="fa-solid fa-volume-xmark"></i> Mute / Unmute Audio Asli</button>
+
+        <h3 style="margin-top:16px;">Musik Latar (BGM)</h3>
+        <label class="upload-box small">
+          <i class="fa-solid fa-file-audio"></i>
+          <span id="bgmName">Pilih Audio (MP3 / WAV)</span>
+          <input type="file" id="bgmUpload" accept="audio/*" hidden />
+        </label>
+        <div class="control-group" style="margin-top:10px;">
+          <label>Volume Musik: <span id="valBgmVol">50%</span></label>
+          <input type="range" id="bgmVolume" min="0" max="1" step="0.05" value="0.5" />
+        </div>
       </div>
 
       <!-- Trim -->
@@ -116,18 +195,26 @@
           <label>Selesai (detik)</label>
           <input type="number" id="trimEnd" min="0" step="0.5" value="0" />
         </div>
+        <div class="btn-row">
+          <button id="btnSetStart" class="btn-secondary">Set Mulai di Sini</button>
+          <button id="btnSetEnd" class="btn-secondary">Set Selesai di Sini</button>
+        </div>
         <button id="btnApplyTrim" class="btn-primary full">Terapkan Potongan</button>
       </div>
     </section>
 
     <!-- Center Preview -->
     <section class="preview-area">
-      <div class="video-container">
-        <video id="videoPreview" playsinline></video>
-        <div id="textOverlayDisplay"></div>
-        <div id="emptyState">
-          <i class="fa-solid fa-film"></i>
-          <p>Silakan impor video dari tab <b>Media</b></p>
+      <div class="canvas-wrapper">
+        <div class="video-container" id="videoContainer">
+          <video id="videoPreview" playsinline></video>
+          <div id="vignetteLayer" class="hidden"></div>
+          <img id="watermarkDisplay" class="hidden" src="" alt="Watermark" />
+          <div id="textOverlayDisplay" class="pos-bottom"></div>
+          <div id="emptyState">
+            <i class="fa-solid fa-film"></i>
+            <p>Silakan impor video dari tab <b>Media</b></p>
+          </div>
         </div>
       </div>
 
@@ -139,6 +226,9 @@
       </div>
     </section>
   </main>
+
+  <!-- Audio BGM Element -->
+  <audio id="bgmPlayer" loop></audio>
 
   <!-- Modal Render Progress -->
   <div id="renderModal" class="modal hidden">
