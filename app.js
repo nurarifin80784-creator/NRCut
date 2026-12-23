@@ -4,8 +4,10 @@ const seekBar = document.getElementById('seekBar');
 const timeDisplay = document.getElementById('timeDisplay');
 const btnPlayPause = document.getElementById('btnPlayPause');
 
+let currentVideoFile = null;
 let trimStart = 0;
 let trimEnd = 0;
+let ffmpegInstance = null;
 
 // --- Load Saved Admin Branding ---
 function loadBranding() {
@@ -37,11 +39,14 @@ document.querySelectorAll('.tool-tab').forEach(tab => {
 document.getElementById('videoUpload').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
+  currentVideoFile = file;
   video.src = URL.createObjectURL(file);
   video.style.display = 'block';
   emptyState.style.display = 'none';
   video.onloadedmetadata = () => {
+    trimStart = 0;
     trimEnd = video.duration;
+    document.getElementById('trimStart').value = 0;
     document.getElementById('trimEnd').value = trimEnd.toFixed(1);
     updateTimeDisplay();
   };
@@ -149,17 +154,146 @@ document.getElementById('btnApplyTrim').addEventListener('click', () => {
   alert(`Potongan diterapkan: ${trimStart}s sampai ${trimEnd}s`);
 });
 
-// --- Export (Simulasi / Info Render) ---
-document.getElementById('btnExport').addEventListener('click', () => {
-  if (!video.src) return alert('Silakan impor video terlebih dahulu!');
-  alert('Semua pengaturan filter, teks, kecepatan, dan trim siap. Untuk ekspor MP4 penuh di browser, Anda dapat menghubungkan library ffmpeg.wasm ke tombol ini.');
+// --- FFmpeg.wasm Render & Download MP4 ---
+async function initFFmpeg(statusEl, progressEl) {
+  if (ffmpegInstance) return ffmpegInstance;
+  const { FFmpeg } = FFmpegWASM;
+  const { toBlobURL } = FFmpegUtil;
+
+  const ffmpeg = new FFmpeg();
+  ffmpeg.on('progress', ({ progress }) => {
+    const pct = Math.min(100, Math.max(0, Math.round(progress * 100)));
+    progressEl.style.width = `${pct}%`;
+    statusEl.textContent = `Merender video... ${pct}%`;
+  });
+
+  const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+  await ffmpeg.load({
+    coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+    wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+  });
+  ffmpegInstance = ffmpeg;
+  return ffmpeg;
+}
+
+document.getElementById('btnExport').addEventListener('click', async () => {
+  if (!currentVideoFile) return alert('Silakan impor video terlebih dahulu!');
+
+  const renderModal = document.getElementById('renderModal');
+  const statusEl = document.getElementById('renderStatus');
+  const progressEl = document.getElementById('renderProgressFill');
+  renderModal.classList.remove('hidden');
+  progressEl.style.width = '5%';
+  statusEl.textContent = 'Memuat mesin FFmpeg (pertama kali butuh beberapa detik)...';
+
+  try {
+    const ffmpeg = await initFFmpeg(statusEl, progressEl);
+    const { fetchFile } = FFmpegUtil;
+
+    await ffmpeg.writeFile('input.mp4', await fetchFile(currentVideoFile));
+
+    // Kumpulkan Filter Video (vf)
+    const vfList = [];
+    const b = (parseFloat(document.getElementById('brightness').value) - 100) / 100; // -1 to 1
+    const c = parseFloat(document.getElementById('contrast').value) / 100; // 0 to 2
+    const s = parseFloat(document.getElementById('saturate').value) / 100; // 0 to 2
+    const g = parseFloat(document.getElementById('grayscale').value);
+    const bl = parseFloat(document.getElementById('blur').value);
+    const speed = parseFloat(document.getElementById('playbackRate').value) || 1.0;
+
+    if (b !== 0 || c !== 1 || s !== 1) {
+      vfList.push(`eq=brightness=${b.toFixed(2)}:contrast=${c.toFixed(2)}:saturation=${s.toFixed(2)}`);
+    }
+    if (g > 0) {
+      vfList.push(`hue=s=${(1 - g / 100).toFixed(2)}`);
+    }
+    if (bl > 0) {
+      vfList.push(`boxblur=${Math.round(bl)}:1`);
+    }
+    if (speed !== 1.0) {
+      vfList.push(`setpts=${(1 / speed).toFixed(3)}*PTS`);
+    }
+
+    // Kumpulkan Filter Audio (af)
+    const afList = [];
+    const vol = video.muted ? 0 : parseFloat(document.getElementById('volumeControl').value);
+    if (speed !== 1.0) {
+      afList.push(`atempo=${speed.toFixed(2)}`);
+    }
+    if (vol !== 1) {
+      afList.push(`volume=${vol.toFixed(2)}`);
+    }
+
+    // Susun argumen FFmpeg
+    const args = [];
+    if (trimStart > 0) args.push('-ss', String(trimStart));
+    args.push('-i', 'input.mp4');
+    if (trimEnd > trimStart && trimEnd < video.duration) {
+      args.push('-t', String((trimEnd - trimStart).toFixed(2)));
+    }
+    if (vfList.length > 0) args.push('-vf', vfList.join(','));
+    if (afList.length > 0) args.push('-af', afList.join(','));
+
+    args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', 'output.mp4');
+
+    statusEl.textContent = 'Memulai proses render MP4...';
+    await ffmpeg.exec(args);
+
+    const data = await ffmpeg.readFile('output.mp4');
+    const blob = new Blob([data.buffer], { type: 'video/mp4' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${localStorage.getItem('nrcut_name') || 'NRcut'}-export.mp4`;
+    a.click();
+
+    statusEl.textContent = 'Selesai! File MP4 berhasil diunduh.';
+    progressEl.style.width = '100%';
+    setTimeout(() => renderModal.classList.add('hidden'), 1200);
+  } catch (err) {
+    console.error(err);
+    alert('Gagal merender video: ' + err.message);
+    renderModal.classList.add('hidden');
+  }
 });
 
-// --- Admin Modal Logic ---
+// --- Sistem Login Password Admin ---
+const loginModal = document.getElementById('loginModal');
 const adminModal = document.getElementById('adminModal');
-document.getElementById('btnAdmin').addEventListener('click', () => adminModal.classList.remove('hidden'));
+const loginError = document.getElementById('loginError');
+const getAdminPass = () => localStorage.getItem('nrcut_admin_pass') || 'admin123';
+
+document.getElementById('btnAdmin').addEventListener('click', () => {
+  if (sessionStorage.getItem('nrcut_admin_auth') === 'true') {
+    adminModal.classList.remove('hidden');
+  } else {
+    document.getElementById('adminLoginPass').value = '';
+    loginError.classList.add('hidden');
+    loginModal.classList.remove('hidden');
+  }
+});
+
+document.getElementById('closeLogin').addEventListener('click', () => loginModal.classList.add('hidden'));
 document.getElementById('closeAdmin').addEventListener('click', () => adminModal.classList.add('hidden'));
 
+document.getElementById('btnLoginSubmit').addEventListener('click', () => {
+  const inputPass = document.getElementById('adminLoginPass').value;
+  if (inputPass === getAdminPass()) {
+    sessionStorage.setItem('nrcut_admin_auth', 'true');
+    loginModal.classList.add('hidden');
+    adminModal.classList.remove('hidden');
+  } else {
+    loginError.classList.remove('hidden');
+  }
+});
+
+document.getElementById('btnLogoutAdmin').addEventListener('click', () => {
+  sessionStorage.removeItem('nrcut_admin_auth');
+  adminModal.classList.add('hidden');
+});
+
+// --- Simpan Pengaturan Admin ---
 let uploadedLogoData = null;
 document.getElementById('adminLogoUpload').addEventListener('change', (e) => {
   const file = e.target.files[0];
@@ -173,6 +307,7 @@ document.getElementById('btnSaveAdmin').addEventListener('click', () => {
   const newName = document.getElementById('adminAppName').value.trim() || 'NRcut';
   const urlLogo = document.getElementById('adminLogoUrl').value.trim();
   const newTheme = document.getElementById('adminThemeColor').value;
+  const newPass = document.getElementById('adminNewPass').value.trim();
 
   localStorage.setItem('nrcut_name', newName);
   localStorage.setItem('nrcut_theme', newTheme);
@@ -182,7 +317,12 @@ document.getElementById('btnSaveAdmin').addEventListener('click', () => {
   } else if (urlLogo) {
     localStorage.setItem('nrcut_logo', urlLogo);
   }
+  if (newPass) {
+    localStorage.setItem('nrcut_admin_pass', newPass);
+    document.getElementById('adminNewPass').value = '';
+  }
 
   loadBranding();
   adminModal.classList.add('hidden');
+  alert('Pengaturan Admin berhasil disimpan!');
 });
