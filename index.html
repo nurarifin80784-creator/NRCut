@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NRcut - Video Editor</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="topbar">
+    <div class="brand">
+      <img id="appLogo" src="https://via.placeholder.com/36/00d4ff/000000?text=NR" alt="Logo" />
+      <span id="appName">NRcut</span>
+    </div>
+    <div class="top-actions">
+      <button id="btnAdmin" class="btn-secondary"><i class="fa-solid fa-user-shield"></i> Admin Panel</button>
+      <button id="btnExport" class="btn-primary"><i class="fa-solid fa-download"></i> Export Video</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Sidebar: Tools -->
+    <aside class="sidebar">
+      <button class="tool-tab active" data-tab="media"><i class="fa-solid fa-photo-film"></i> Media</button>
+      <button class="tool-tab" data-tab="filter"><i class="fa-solid fa-wand-magic-sparkles"></i> Filter</button>
+      <button class="tool-tab" data-tab="text"><i class="fa-solid fa-font"></i> Teks</button>
+      <button class="tool-tab" data-tab="speed"><i class="fa-solid fa-gauge-high"></i> Kecepatan</button>
+      <button class="tool-tab" data-tab="trim"><i class="fa-solid fa-scissors"></i> Potong</button>
+    </aside>
+
+    <!-- Panel Tool Options -->
+    <section class="tool-panel">
+      <!-- Media -->
+      <div class="panel-content active" id="tab-media">
+        <h3>Impor Media</h3>
+        <label class="upload-box">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span>Pilih Video (MP4 / WebM)</span>
+          <input type="file" id="videoUpload" accept="video/*" hidden />
+        </label>
+        <p class="hint">Video diproses langsung di browser (cepat & aman).</p>
+      </div>
+
+      <!-- Filter -->
+      <div class="panel-content" id="tab-filter">
+        <h3>Filter & Warna</h3>
+        <div class="control-group">
+          <label>Kecerahan (Brightness): <span id="valBright">100%</span></label>
+          <input type="range" id="brightness" min="0" max="200" value="100" />
+        </div>
+        <div class="control-group">
+          <label>Kontras (Contrast): <span id="valContrast">100%</span></label>
+          <input type="range" id="contrast" min="0" max="200" value="100" />
+        </div>
+        <div class="control-group">
+          <label>Saturasi (Saturation): <span id="valSaturate">100%</span></label>
+          <input type="range" id="saturate" min="0" max="200" value="100" />
+        </div>
+        <div class="control-group">
+          <label>Hitam Putih (Grayscale): <span id="valGray">0%</span></label>
+          <input type="range" id="grayscale" min="0" max="100" value="0" />
+        </div>
+        <div class="control-group">
+          <label>Blur: <span id="valBlur">0px</span></label>
+          <input type="range" id="blur" min="0" max="10" value="0" />
+        </div>
+        <button id="btnResetFilter" class="btn-secondary full">Reset Filter</button>
+      </div>
+
+      <!-- Text -->
+      <div class="panel-content" id="tab-text">
+        <h3>Teks Overlay</h3>
+        <div class="control-group">
+          <label>Isi Teks</label>
+          <input type="text" id="overlayText" placeholder="Contoh: Dibuat dengan NRcut" />
+        </div>
+        <div class="control-group">
+          <label>Warna Teks</label>
+          <input type="color" id="textColor" value="#ffffff" />
+        </div>
+        <div class="control-group">
+          <label>Ukuran Teks: <span id="valFontSize">28px</span></label>
+          <input type="range" id="textSize" min="14" max="72" value="28" />
+        </div>
+      </div>
+
+      <!-- Speed -->
+      <div class="panel-content" id="tab-speed">
+        <h3>Kecepatan & Audio</h3>
+        <div class="control-group">
+          <label>Kecepatan Putar: <span id="valSpeed">1.0x</span></label>
+          <input type="range" id="playbackRate" min="0.5" max="2.5" step="0.1" value="1.0" />
+        </div>
+        <div class="control-group">
+          <label>Volume: <span id="valVolume">100%</span></label>
+          <input type="range" id="volumeControl" min="0" max="1" step="0.05" value="1" />
+        </div>
+        <button id="btnMute" class="btn-secondary full"><i class="fa-solid fa-volume-xmark"></i> Mute / Unmute</button>
+      </div>
+
+      <!-- Trim -->
+      <div class="panel-content" id="tab-trim">
+        <h3>Potong Durasi (Trim)</h3>
+        <div class="control-group">
+          <label>Mulai (detik)</label>
+          <input type="number" id="trimStart" min="0" step="0.5" value="0" />
+        </div>
+        <div class="control-group">
+          <label>Selesai (detik)</label>
+          <input type="number" id="trimEnd" min="0" step="0.5" value="0" />
+        </div>
+        <button id="btnApplyTrim" class="btn-primary full">Terapkan Potongan</button>
+      </div>
+    </section>
+
+    <!-- Center Preview -->
+    <section class="preview-area">
+      <div class="video-container">
+        <video id="videoPreview" playsinline></video>
+        <div id="textOverlayDisplay"></div>
+        <div id="emptyState">
+          <i class="fa-solid fa-film"></i>
+          <p>Silakan impor video dari tab <b>Media</b></p>
+        </div>
+      </div>
+
+      <!-- Playback Controls -->
+      <div class="playback-bar">
+        <button id="btnPlayPause" class="btn-icon"><i class="fa-solid fa-play"></i></button>
+        <span id="timeDisplay">00:00 / 00:00</span>
+        <input type="range" id="seekBar" min="0" max="100" value="0" />
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Admin Panel -->
+  <div id="adminModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2><i class="fa-solid fa-user-shield"></i> Admin Panel - Branding</h2>
+        <button id="closeAdmin" class="btn-icon">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="control-group">
+          <label>Nama Aplikasi</label>
+          <input type="text" id="adminAppName" value="NRcut" />
+        </div>
+        <div class="control-group">
+          <label>Upload Logo Aplikasi</label>
+          <input type="file" id="adminLogoUpload" accept="image/*" />
+        </div>
+        <div class="control-group">
+          <label>Atau URL Logo</label>
+          <input type="text" id="adminLogoUrl" placeholder="https://..." />
+        </div>
+        <div class="control-group">
+          <label>Warna Tema Utama</label>
+          <input type="color" id="adminThemeColor" value="#00d4ff" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnSaveAdmin" class="btn-primary">Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
