@@ -1,338 +1,647 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NRcut - Pro Video Editor</title>
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
-  <!-- FFmpeg.wasm UMD -->
-  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
-  <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
-</head>
-<body>
-  <!-- Header -->
-  <header class="topbar">
-    <div class="brand">
-      <img id="appLogo" src="https://via.placeholder.com/36/00d4ff/000000?text=NR" alt="Logo" />
-      <span id="appName">NRcut</span>
-      <span class="badge-pro">PRO</span>
-    </div>
-    <div class="top-actions">
-      <button id="btnSnapshot" class="btn-secondary" title="Ambil Screenshot Frame"><i class="fa-solid fa-camera"></i> Snapshot</button>
-      <button id="btnAdmin" class="btn-secondary"><i class="fa-solid fa-user-shield"></i> Admin Panel</button>
-      <button id="btnExport" class="btn-primary"><i class="fa-solid fa-download"></i> Render & Download MP4</button>
-    </div>
-  </header>
+const video = document.getElementById('videoPreview');
+const bgmPlayer = document.getElementById('bgmPlayer');
+const videoContainer = document.getElementById('videoContainer');
+const emptyState = document.getElementById('emptyState');
+const seekBar = document.getElementById('seekBar');
+const timeDisplay = document.getElementById('timeDisplay');
+const btnPlayPause = document.getElementById('btnPlayPause');
+const animCanvas = document.getElementById('animCanvas');
+const animCtx = animCanvas.getContext('2d');
+const animStatus = document.getElementById('animStatus');
 
-  <!-- Main Workspace -->
-  <main class="workspace">
-    <!-- Left Sidebar: Tools -->
-    <aside class="sidebar">
-      <button class="tool-tab active" data-tab="media"><i class="fa-solid fa-photo-film"></i> Media</button>
-      <button class="tool-tab" data-tab="animate"><i class="fa-solid fa-sparkles"></i> Animasi</button>
-      <button class="tool-tab" data-tab="filter"><i class="fa-solid fa-wand-magic-sparkles"></i> Filter</button>
-      <button class="tool-tab" data-tab="transform"><i class="fa-solid fa-crop-simple"></i> Kanvas</button>
-      <button class="tool-tab" data-tab="text"><i class="fa-solid fa-font"></i> Teks</button>
-      <button class="tool-tab" data-tab="audio"><i class="fa-solid fa-music"></i> Audio</button>
-      <button class="tool-tab" data-tab="trim"><i class="fa-solid fa-scissors"></i> Potong</button>
-    </aside>
+let currentVideoFile = null;
+let currentBgmFile = null;
+let trimStart = 0;
+let trimEnd = 0;
+let ffmpegInstance = null;
 
-    <!-- Panel Tool Options -->
-    <section class="tool-panel">
-      <!-- Media -->
-      <div class="panel-content active" id="tab-media">
-        <h3>Impor Media</h3>
-        <label class="upload-box">
-          <i class="fa-solid fa-cloud-arrow-up"></i>
-          <span>Pilih Video (MP4 / WebM)</span>
-          <input type="file" id="videoUpload" accept="video/*" hidden />
-        </label>
-        <div class="info-box">
-          <b>Shortcut Keyboard:</b><br/>
-          • <code>Spasi</code> : Play / Pause<br/>
-          • <code>←</code> / <code>→</code> : Geser ±2 detik<br/>
-          • <code>M</code> : Mute / Unmute
-        </div>
-      </div>
+// Transform state
+let isFlipped = false;
+let rotationDeg = 0;
+let scaleVal = 1;
 
-      <!-- AI Prompt Animation Generator -->
-      <div class="panel-content" id="tab-animate">
-        <h3>Buat Animasi dari Prompt</h3>
-        <div class="control-group">
-          <label>Deskripsikan Animasi</label>
-          <textarea id="animPrompt" rows="3" placeholder="Contoh: gelombang neon biru cyberpunk bergerak cepat"></textarea>
-        </div>
-        <div class="btn-row">
-          <button id="btnGenerateAnim" class="btn-primary"><i class="fa-solid fa-wand-magic-sparkles"></i> Buat Animasi</button>
-          <button id="btnStopAnim" class="btn-secondary"><i class="fa-solid fa-stop"></i> Tutup</button>
-        </div>
+// --- Load Saved Admin Branding ---
+function loadBranding() {
+  const name = localStorage.getItem('nrcut_name') || 'NRcut';
+  const logo = localStorage.getItem('nrcut_logo') || 'https://via.placeholder.com/36/00d4ff/000000?text=NR';
+  const theme = localStorage.getItem('nrcut_theme') || '#00d4ff';
 
-        <h3 style="margin-top:14px;">Kontrol Animasi</h3>
-        <div class="control-group">
-          <label>Kecepatan Gerak: <span id="valAnimSpeed">1.0x</span></label>
-          <input type="range" id="animSpeed" min="0.2" max="3.0" step="0.1" value="1.0" />
-        </div>
-        <div class="control-group">
-          <label>Kepadatan Elemen: <span id="valAnimCount">80</span></label>
-          <input type="range" id="animCount" min="20" max="200" step="10" value="80" />
-        </div>
-        <div class="control-group">
-          <label>Durasi Rekam (detik)</label>
-          <input type="number" id="animDuration" min="2" max="30" value="5" />
-        </div>
-        <button id="btnRecordAnim" class="btn-primary full"><i class="fa-solid fa-circle-dot"></i> Rekam & Download Video</button>
-        <p id="animStatus" class="hint" style="margin-top:8px;">Ketik prompt lalu klik <b>Buat Animasi</b>.</p>
-      </div>
+  document.getElementById('appName').textContent = name;
+  document.title = `${name} - Pro Video Editor`;
+  document.getElementById('appLogo').src = logo;
+  document.getElementById('watermarkDisplay').src = logo;
+  document.documentElement.style.setProperty('--accent', theme);
 
-      <!-- Filter & Preset -->
-      <div class="panel-content" id="tab-filter">
-        <h3>Preset Sinematik</h3>
-        <div class="preset-grid">
-          <button class="preset-btn active" data-preset="normal">Normal</button>
-          <button class="preset-btn" data-preset="cinematic">Cinematic</button>
-          <button class="preset-btn" data-preset="vintage">Vintage</button>
-          <button class="preset-btn" data-preset="cyberpunk">Cyberpunk</button>
-          <button class="preset-btn" data-preset="noir">Noir B&W</button>
-          <button class="preset-btn" data-preset="sunset">Sunset</button>
-        </div>
+  document.getElementById('adminAppName').value = name;
+  document.getElementById('adminThemeColor').value = theme;
+}
+loadBranding();
 
-        <h3 style="margin-top:16px;">Penyesuaian Manual</h3>
-        <div class="control-group">
-          <label>Kecerahan: <span id="valBright">100%</span></label>
-          <input type="range" id="brightness" min="0" max="200" value="100" />
-        </div>
-        <div class="control-group">
-          <label>Kontras: <span id="valContrast">100%</span></label>
-          <input type="range" id="contrast" min="0" max="200" value="100" />
-        </div>
-        <div class="control-group">
-          <label>Saturasi: <span id="valSaturate">100%</span></label>
-          <input type="range" id="saturate" min="0" max="200" value="100" />
-        </div>
-        <div class="control-group">
-          <label>Grayscale: <span id="valGray">0%</span></label>
-          <input type="range" id="grayscale" min="0" max="100" value="0" />
-        </div>
-        <div class="control-group">
-          <label>Sepia: <span id="valSepia">0%</span></label>
-          <input type="range" id="sepia" min="0" max="100" value="0" />
-        </div>
-        <div class="control-group">
-          <label>Blur: <span id="valBlur">0px</span></label>
-          <input type="range" id="blur" min="0" max="10" value="0" />
-        </div>
-        <div class="control-group checkbox-row">
-          <input type="checkbox" id="toggleVignette" />
-          <label for="toggleVignette">Efek Vignette (Sudut Gelap)</label>
-        </div>
-        <button id="btnResetFilter" class="btn-secondary full">Reset Filter</button>
-      </div>
+// --- Tab Navigation ---
+document.querySelectorAll('.tool-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tool-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel-content').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
+  });
+});
 
-      <!-- Transform & Aspect Ratio -->
-      <div class="panel-content" id="tab-transform">
-        <h3>Rasio Aspek Kanvas</h3>
-        <div class="preset-grid">
-          <button class="ratio-btn active" data-ratio="16/9">16:9<br/><small>YouTube</small></button>
-          <button class="ratio-btn" data-ratio="9/16">9:16<br/><small>TikTok/Reels</small></button>
-          <button class="ratio-btn" data-ratio="1/1">1:1<br/><small>Square</small></button>
-          <button class="ratio-btn" data-ratio="4/5">4:5<br/><small>Portrait</small></button>
-        </div>
+// --- Upload Video ---
+document.getElementById('videoUpload').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+  animCanvas.classList.add('hidden');
+  currentVideoFile = file;
+  video.src = URL.createObjectURL(file);
+  video.style.display = 'block';
+  emptyState.style.display = 'none';
+  video.onloadedmetadata = () => {
+    trimStart = 0;
+    trimEnd = video.duration;
+    document.getElementById('trimStart').value = 0;
+    document.getElementById('trimEnd').value = trimEnd.toFixed(1);
+    updateTimeDisplay();
+  };
+});
 
-        <h3 style="margin-top:16px;">Transformasi</h3>
-        <div class="control-group">
-          <label>Zoom / Scale: <span id="valScale">100%</span></label>
-          <input type="range" id="videoScale" min="50" max="200" value="100" />
-        </div>
-        <div class="btn-row">
-          <button id="btnFlipH" class="btn-secondary"><i class="fa-solid fa-left-right"></i> Flip</button>
-          <button id="btnRotate" class="btn-secondary"><i class="fa-solid fa-rotate-right"></i> Putar 90°</button>
-        </div>
+// --- Upload BGM Audio ---
+document.getElementById('bgmUpload').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  currentBgmFile = file;
+  bgmPlayer.src = URL.createObjectURL(file);
+  bgmPlayer.volume = parseFloat(document.getElementById('bgmVolume').value);
+  document.getElementById('bgmName').textContent = file.name;
+});
+document.getElementById('bgmVolume').addEventListener('input', (e) => {
+  bgmPlayer.volume = parseFloat(e.target.value);
+  document.getElementById('valBgmVol').textContent = `${Math.round(e.target.value * 100)}%`;
+});
 
-        <h3 style="margin-top:16px;">Transisi (Render MP4)</h3>
-        <div class="control-group">
-          <label>Fade In (detik): <span id="valFadeIn">0s</span></label>
-          <input type="range" id="fadeIn" min="0" max="3" step="0.5" value="0" />
-        </div>
-        <div class="control-group">
-          <label>Fade Out (detik): <span id="valFadeOut">0s</span></label>
-          <input type="range" id="fadeOut" min="0" max="3" step="0.5" value="0" />
-        </div>
-      </div>
+// --- Playback & Sync BGM ---
+function togglePlayPause() {
+  if (!video.src) return;
+  if (video.paused) {
+    if (video.currentTime < trimStart || video.currentTime >= trimEnd) {
+      video.currentTime = trimStart;
+    }
+    video.play();
+    if (bgmPlayer.src) {
+      bgmPlayer.currentTime = video.currentTime % (bgmPlayer.duration || 1);
+      bgmPlayer.play();
+    }
+    btnPlayPause.innerHTML = '<i class="fa-solid fa-pause"></i>';
+  } else {
+    video.pause();
+    bgmPlayer.pause();
+    btnPlayPause.innerHTML = '<i class="fa-solid fa-play"></i>';
+  }
+}
+btnPlayPause.addEventListener('click', togglePlayPause);
 
-      <!-- Text & Watermark -->
-      <div class="panel-content" id="tab-text">
-        <h3>Teks Overlay</h3>
-        <div class="control-group">
-          <label>Isi Teks (Preview)</label>
-          <input type="text" id="overlayText" placeholder="Contoh: Dibuat dengan NRcut" />
-        </div>
-        <div class="control-group">
-          <label>Posisi Teks</label>
-          <select id="textPosition">
-            <option value="bottom">Bawah</option>
-            <option value="center">Tengah</option>
-            <option value="top">Atas</option>
-          </select>
-        </div>
-        <div class="control-group">
-          <label>Warna Teks</label>
-          <input type="color" id="textColor" value="#ffffff" />
-        </div>
-        <div class="control-group">
-          <label>Ukuran Teks: <span id="valFontSize">28px</span></label>
-          <input type="range" id="textSize" min="14" max="72" value="28" />
-        </div>
-        <div class="control-group checkbox-row">
-          <input type="checkbox" id="toggleWatermark" />
-          <label for="toggleWatermark">Tampilkan Watermark Logo</label>
-        </div>
-      </div>
+video.addEventListener('timeupdate', () => {
+  if (trimEnd > 0 && video.currentTime >= trimEnd) {
+    video.pause();
+    bgmPlayer.pause();
+    video.currentTime = trimStart;
+    btnPlayPause.innerHTML = '<i class="fa-solid fa-play"></i>';
+  }
+  if (video.duration) seekBar.value = (video.currentTime / video.duration) * 100;
+  updateTimeDisplay();
+});
 
-      <!-- Audio & Speed -->
-      <div class="panel-content" id="tab-audio">
-        <h3>Kecepatan & Audio Asli</h3>
-        <div class="control-group">
-          <label>Kecepatan Putar: <span id="valSpeed">1.0x</span></label>
-          <input type="range" id="playbackRate" min="0.5" max="2.0" step="0.1" value="1.0" />
-        </div>
-        <div class="control-group">
-          <label>Volume Video: <span id="valVolume">100%</span></label>
-          <input type="range" id="volumeControl" min="0" max="1" step="0.05" value="1" />
-        </div>
-        <button id="btnMute" class="btn-secondary full"><i class="fa-solid fa-volume-xmark"></i> Mute / Unmute Audio Asli</button>
+seekBar.addEventListener('input', () => {
+  if (video.duration) {
+    video.currentTime = (seekBar.value / 100) * video.duration;
+    if (bgmPlayer.src) bgmPlayer.currentTime = video.currentTime % (bgmPlayer.duration || 1);
+  }
+});
 
-        <h3 style="margin-top:16px;">Musik Latar (BGM)</h3>
-        <label class="upload-box small">
-          <i class="fa-solid fa-file-audio"></i>
-          <span id="bgmName">Pilih Audio (MP3 / WAV)</span>
-          <input type="file" id="bgmUpload" accept="audio/*" hidden />
-        </label>
-        <div class="control-group" style="margin-top:10px;">
-          <label>Volume Musik: <span id="valBgmVol">50%</span></label>
-          <input type="range" id="bgmVolume" min="0" max="1" step="0.05" value="0.5" />
-        </div>
-      </div>
+function formatTime(sec) {
+  const m = Math.floor(sec / 60).toString().padStart(2, '0');
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+function updateTimeDisplay() {
+  timeDisplay.textContent = `${formatTime(video.currentTime || 0)} / ${formatTime(video.duration || 0)}`;
+}
 
-      <!-- Trim -->
-      <div class="panel-content" id="tab-trim">
-        <h3>Potong Durasi (Trim)</h3>
-        <div class="control-group">
-          <label>Mulai (detik)</label>
-          <input type="number" id="trimStart" min="0" step="0.5" value="0" />
-        </div>
-        <div class="control-group">
-          <label>Selesai (detik)</label>
-          <input type="number" id="trimEnd" min="0" step="0.5" value="0" />
-        </div>
-        <div class="btn-row">
-          <button id="btnSetStart" class="btn-secondary">Set Mulai di Sini</button>
-          <button id="btnSetEnd" class="btn-secondary">Set Selesai di Sini</button>
-        </div>
-        <button id="btnApplyTrim" class="btn-primary full">Terapkan Potongan</button>
-      </div>
-    </section>
+// --- Keyboard Shortcuts ---
+document.addEventListener('keydown', (e) => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
+  if (e.code === 'ArrowRight' && video.src) video.currentTime = Math.min(video.duration, video.currentTime + 2);
+  if (e.code === 'ArrowLeft' && video.src) video.currentTime = Math.max(0, video.currentTime - 2);
+  if (e.code === 'KeyM' && video.src) video.muted = !video.muted;
+});
 
-    <!-- Center Preview -->
-    <section class="preview-area">
-      <div class="canvas-wrapper">
-        <div class="video-container" id="videoContainer">
-          <video id="videoPreview" playsinline></video>
-          <canvas id="animCanvas" class="hidden"></canvas>
-          <div id="vignetteLayer" class="hidden"></div>
-          <img id="watermarkDisplay" class="hidden" src="" alt="Watermark" />
-          <div id="textOverlayDisplay" class="pos-bottom"></div>
-          <div id="emptyState">
-            <i class="fa-solid fa-film"></i>
-            <p>Silakan impor video dari tab <b>Media</b> atau buat di tab <b>Animasi</b></p>
-          </div>
-        </div>
-      </div>
+// --- Filter Presets & Manual ---
+const presets = {
+  normal:    { b: 100, c: 100, s: 100, g: 0,   sp: 0,  bl: 0 },
+  cinematic: { b: 95,  c: 120, s: 85,  g: 0,   sp: 15, bl: 0 },
+  vintage:   { b: 105, c: 90,  s: 70,  g: 10,  sp: 55, bl: 0 },
+  cyberpunk: { b: 105, c: 135, s: 165, g: 0,   sp: 0,  bl: 0 },
+  noir:      { b: 95,  c: 140, s: 0,   g: 100, sp: 0,  bl: 0 },
+  sunset:    { b: 108, c: 110, s: 135, g: 0,   sp: 35, bl: 0 },
+};
 
-      <!-- Playback Controls -->
-      <div class="playback-bar">
-        <button id="btnPlayPause" class="btn-icon"><i class="fa-solid fa-play"></i></button>
-        <span id="timeDisplay">00:00 / 00:00</span>
-        <input type="range" id="seekBar" min="0" max="100" value="0" />
-      </div>
-    </section>
-  </main>
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const p = presets[btn.dataset.preset];
+    document.getElementById('brightness').value = p.b;
+    document.getElementById('contrast').value = p.c;
+    document.getElementById('saturate').value = p.s;
+    document.getElementById('grayscale').value = p.g;
+    document.getElementById('sepia').value = p.sp;
+    document.getElementById('blur').value = p.bl;
+    applyFilters();
+  });
+});
 
-  <!-- Audio BGM Element -->
-  <audio id="bgmPlayer" loop></audio>
+function applyFilters() {
+  const b = document.getElementById('brightness').value;
+  const c = document.getElementById('contrast').value;
+  const s = document.getElementById('saturate').value;
+  const g = document.getElementById('grayscale').value;
+  const sp = document.getElementById('sepia').value;
+  const bl = document.getElementById('blur').value;
 
-  <!-- Modal Render Progress -->
-  <div id="renderModal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2><i class="fa-solid fa-gear fa-spin"></i> Merender Video...</h2>
-      </div>
-      <div class="modal-body">
-        <p id="renderStatus" class="hint" style="margin-bottom:10px;">Memuat mesin FFmpeg...</p>
-        <div class="progress-bar">
-          <div id="renderProgressFill" class="progress-fill"></div>
-        </div>
-      </div>
-    </div>
-  </div>
+  document.getElementById('valBright').textContent = `${b}%`;
+  document.getElementById('valContrast').textContent = `${c}%`;
+  document.getElementById('valSaturate').textContent = `${s}%`;
+  document.getElementById('valGray').textContent = `${g}%`;
+  document.getElementById('valSepia').textContent = `${sp}%`;
+  document.getElementById('valBlur').textContent = `${bl}px`;
 
-  <!-- Modal Login Admin -->
-  <div id="loginModal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2><i class="fa-solid fa-lock"></i> Login Admin Panel</h2>
-        <button id="closeLogin" class="btn-icon">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="control-group">
-          <label>Masukkan Password Admin</label>
-          <input type="password" id="adminLoginPass" placeholder="Default: admin123" />
-        </div>
-        <p id="loginError" class="error-text hidden">Password salah! Silakan coba lagi.</p>
-      </div>
-      <div class="modal-footer">
-        <button id="btnLoginSubmit" class="btn-primary">Masuk</button>
-      </div>
-    </div>
-  </div>
+  video.style.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%) grayscale(${g}%) sepia(${sp}%) blur(${bl}px)`;
+}
+['brightness', 'contrast', 'saturate', 'grayscale', 'sepia', 'blur'].forEach(id =>
+  document.getElementById(id).addEventListener('input', applyFilters)
+);
 
-  <!-- Modal Admin Panel -->
-  <div id="adminModal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2><i class="fa-solid fa-user-shield"></i> Admin Panel - Branding</h2>
-        <button id="closeAdmin" class="btn-icon">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="control-group">
-          <label>Nama Aplikasi</label>
-          <input type="text" id="adminAppName" value="NRcut" />
-        </div>
-        <div class="control-group">
-          <label>Upload Logo Aplikasi</label>
-          <input type="file" id="adminLogoUpload" accept="image/*" />
-        </div>
-        <div class="control-group">
-          <label>Atau URL Logo</label>
-          <input type="text" id="adminLogoUrl" placeholder="https://..." />
-        </div>
-        <div class="control-group">
-          <label>Warna Tema Utama</label>
-          <input type="color" id="adminThemeColor" value="#00d4ff" />
-        </div>
-        <hr style="border-color: var(--border); margin: 14px 0;" />
-        <div class="control-group">
-          <label>Ganti Password Admin (opsional)</label>
-          <input type="password" id="adminNewPass" placeholder="Kosongkan jika tidak diubah" />
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button id="btnLogoutAdmin" class="btn-secondary">Logout</button>
-        <button id="btnSaveAdmin" class="btn-primary">Simpan Perubahan</button>
-      </div>
-    </div>
-  </div>
+document.getElementById('toggleVignette').addEventListener('change', (e) => {
+  document.getElementById('vignetteLayer').classList.toggle('hidden', !e.target.checked);
+});
 
-  <script src="app.js"></script>
-</body>
-</html>
+document.getElementById('btnResetFilter').addEventListener('click', () => {
+  document.querySelector('[data-preset="normal"]').click();
+  document.getElementById('toggleVignette').checked = false;
+  document.getElementById('vignetteLayer').classList.add('hidden');
+});
+
+// --- Canvas Ratio & Transform ---
+document.querySelectorAll('.ratio-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.ratio-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    videoContainer.style.aspectRatio = btn.dataset.ratio;
+  });
+});
+
+function updateTransform() {
+  const sx = isFlipped ? -scaleVal : scaleVal;
+  video.style.transform = `scale(${sx}, ${scaleVal}) rotate(${rotationDeg}deg)`;
+}
+document.getElementById('videoScale').addEventListener('input', (e) => {
+  scaleVal = parseFloat(e.target.value) / 100;
+  document.getElementById('valScale').textContent = `${e.target.value}%`;
+  updateTransform();
+});
+document.getElementById('btnFlipH').addEventListener('click', () => { isFlipped = !isFlipped; updateTransform(); });
+document.getElementById('btnRotate').addEventListener('click', () => { rotationDeg = (rotationDeg + 90) % 360; updateTransform(); });
+
+document.getElementById('fadeIn').addEventListener('input', (e) => document.getElementById('valFadeIn').textContent = `${e.target.value}s`);
+document.getElementById('fadeOut').addEventListener('input', (e) => document.getElementById('valFadeOut').textContent = `${e.target.value}s`);
+
+// --- Text Overlay & Watermark ---
+const textOverlay = document.getElementById('textOverlayDisplay');
+function updateText() {
+  textOverlay.textContent = document.getElementById('overlayText').value;
+  textOverlay.style.color = document.getElementById('textColor').value;
+  const sz = document.getElementById('textSize').value;
+  textOverlay.style.fontSize = `${sz}px`;
+  document.getElementById('valFontSize').textContent = `${sz}px`;
+  textOverlay.className = `pos-${document.getElementById('textPosition').value}`;
+}
+['overlayText', 'textColor', 'textSize', 'textPosition'].forEach(id =>
+  document.getElementById(id).addEventListener('input', updateText)
+);
+
+document.getElementById('toggleWatermark').addEventListener('change', (e) => {
+  document.getElementById('watermarkDisplay').classList.toggle('hidden', !e.target.checked);
+});
+
+// --- Speed & Audio ---
+document.getElementById('playbackRate').addEventListener('input', (e) => {
+  video.playbackRate = parseFloat(e.target.value);
+  document.getElementById('valSpeed').textContent = `${e.target.value}x`;
+});
+document.getElementById('volumeControl').addEventListener('input', (e) => {
+  video.volume = parseFloat(e.target.value);
+  document.getElementById('valVolume').textContent = `${Math.round(e.target.value * 100)}%`;
+});
+document.getElementById('btnMute').addEventListener('click', () => { video.muted = !video.muted; });
+
+// --- Trim ---
+document.getElementById('btnSetStart').addEventListener('click', () => {
+  document.getElementById('trimStart').value = (video.currentTime || 0).toFixed(1);
+});
+document.getElementById('btnSetEnd').addEventListener('click', () => {
+  document.getElementById('trimEnd').value = (video.currentTime || video.duration || 0).toFixed(1);
+});
+document.getElementById('btnApplyTrim').addEventListener('click', () => {
+  trimStart = parseFloat(document.getElementById('trimStart').value) || 0;
+  trimEnd = parseFloat(document.getElementById('trimEnd').value) || video.duration;
+  video.currentTime = trimStart;
+  alert(`Potongan diterapkan: ${trimStart}s sampai ${trimEnd}s`);
+});
+
+// --- Snapshot PNG ---
+document.getElementById('btnSnapshot').addEventListener('click', () => {
+  if (!video.src) return alert('Impor video terlebih dahulu!');
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.filter = video.style.filter || 'none';
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `NRcut-snapshot-${Date.now()}.png`;
+  a.click();
+});
+
+// --- FFmpeg.wasm Render & Download MP4 ---
+async function initFFmpeg(statusEl, progressEl) {
+  if (ffmpegInstance) return ffmpegInstance;
+  const { FFmpeg } = FFmpegWASM;
+  const { toBlobURL } = FFmpegUtil;
+
+  const ffmpeg = new FFmpeg();
+  ffmpeg.on('progress', ({ progress }) => {
+    const pct = Math.min(100, Math.max(0, Math.round(progress * 100)));
+    progressEl.style.width = `${pct}%`;
+    statusEl.textContent = `Merender video... ${pct}%`;
+  });
+
+  const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+  await ffmpeg.load({
+    coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+    wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+  });
+  ffmpegInstance = ffmpeg;
+  return ffmpeg;
+}
+
+document.getElementById('btnExport').addEventListener('click', async () => {
+  if (!currentVideoFile) return alert('Silakan impor video terlebih dahulu!');
+
+  const renderModal = document.getElementById('renderModal');
+  const statusEl = document.getElementById('renderStatus');
+  const progressEl = document.getElementById('renderProgressFill');
+  renderModal.classList.remove('hidden');
+  progressEl.style.width = '5%';
+  statusEl.textContent = 'Memuat mesin FFmpeg...';
+
+  try {
+    const ffmpeg = await initFFmpeg(statusEl, progressEl);
+    const { fetchFile } = FFmpegUtil;
+
+    await ffmpeg.writeFile('input.mp4', await fetchFile(currentVideoFile));
+    if (currentBgmFile) {
+      await ffmpeg.writeFile('bgm.mp3', await fetchFile(currentBgmFile));
+    }
+
+    const duration = Math.max(0.5, (trimEnd > trimStart ? trimEnd : video.duration) - trimStart);
+    const vfList = [];
+    const b = (parseFloat(document.getElementById('brightness').value) - 100) / 100;
+    const c = parseFloat(document.getElementById('contrast').value) / 100;
+    const s = parseFloat(document.getElementById('saturate').value) / 100;
+    const g = parseFloat(document.getElementById('grayscale').value);
+    const sp = parseFloat(document.getElementById('sepia').value);
+    const bl = parseFloat(document.getElementById('blur').value);
+    const speed = parseFloat(document.getElementById('playbackRate').value) || 1.0;
+    const fadeIn = parseFloat(document.getElementById('fadeIn').value) || 0;
+    const fadeOut = parseFloat(document.getElementById('fadeOut').value) || 0;
+
+    if (b !== 0 || c !== 1 || s !== 1) vfList.push(`eq=brightness=${b.toFixed(2)}:contrast=${c.toFixed(2)}:saturation=${s.toFixed(2)}`);
+    if (g > 0) vfList.push(`hue=s=${(1 - g / 100).toFixed(2)}`);
+    if (sp > 0) vfList.push(`colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131`);
+    if (bl > 0) vfList.push(`boxblur=${Math.round(bl)}:1`);
+    if (document.getElementById('toggleVignette').checked) vfList.push(`vignette=PI/4`);
+    if (isFlipped) vfList.push(`hflip`);
+    if (rotationDeg === 90) vfList.push(`transpose=1`);
+    else if (rotationDeg === 180) vfList.push(`transpose=1,transpose=1`);
+    else if (rotationDeg === 270) vfList.push(`transpose=2`);
+    if (fadeIn > 0) vfList.push(`fade=t=in:st=0:d=${fadeIn}`);
+    if (fadeOut > 0) vfList.push(`fade=t=out:st=${Math.max(0, duration - fadeOut).toFixed(2)}:d=${fadeOut}`);
+    if (speed !== 1.0) vfList.push(`setpts=${(1 / speed).toFixed(3)}*PTS`);
+
+    const afList = [];
+    const vol = video.muted ? 0 : parseFloat(document.getElementById('volumeControl').value);
+    if (speed !== 1.0) afList.push(`atempo=${speed.toFixed(2)}`);
+    if (vol !== 1) afList.push(`volume=${vol.toFixed(2)}`);
+    if (fadeIn > 0) afList.push(`afade=t=in:st=0:d=${fadeIn}`);
+    if (fadeOut > 0) afList.push(`afade=t=out:st=${Math.max(0, duration - fadeOut).toFixed(2)}:d=${fadeOut}`);
+
+    const args = [];
+    if (trimStart > 0) args.push('-ss', String(trimStart));
+    args.push('-i', 'input.mp4');
+    if (currentBgmFile) args.push('-stream_loop', '-1', '-i', 'bgm.mp3');
+    if (trimEnd > trimStart && trimEnd < video.duration) args.push('-t', String(duration.toFixed(2)));
+    if (vfList.length > 0) args.push('-vf', vfList.join(','));
+
+    if (currentBgmFile) {
+      const bgmVol = parseFloat(document.getElementById('bgmVolume').value);
+      args.push('-filter_complex', `[0:a]volume=${vol.toFixed(2)}[a0];[1:a]volume=${bgmVol.toFixed(2)}[a1];[a0][a1]amix=inputs=2:duration=first[aout]`, '-map', '0:v', '-map', '[aout]');
+    } else if (afList.length > 0) {
+      args.push('-af', afList.join(','));
+    }
+
+    args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', 'output.mp4');
+
+    statusEl.textContent = 'Memulai proses render MP4...';
+    await ffmpeg.exec(args);
+
+    const data = await ffmpeg.readFile('output.mp4');
+    const url = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${localStorage.getItem('nrcut_name') || 'NRcut'}-pro-export.mp4`;
+    a.click();
+
+    statusEl.textContent = 'Selesai! File MP4 berhasil diunduh.';
+    progressEl.style.width = '100%';
+    setTimeout(() => renderModal.classList.add('hidden'), 1200);
+  } catch (err) {
+    console.error(err);
+    alert('Gagal merender video: ' + err.message);
+    renderModal.classList.add('hidden');
+  }
+});
+
+// ==========================================
+// AI PROMPT-BASED ANIMATION GENERATOR
+// ==========================================
+let animFrameId = null;
+let animConfig = {
+  mode: 'particles',
+  colors: ['#00d4ff', '#7c3aed', '#ffffff'],
+  bg: '#05070c',
+  speed: 1.0,
+  count: 80,
+  label: ''
+};
+let animItems = [];
+let animTick = 0;
+
+function parsePromptToConfig(promptText) {
+  const p = promptText.toLowerCase();
+
+  let mode = 'particles';
+  if (/(gelombang|wave|ombak|musik|audio|spectrum|energi)/.test(p)) mode = 'wave';
+  else if (/(hujan|rain|salju|snow|matrix|jatuh|tetes)/.test(p)) mode = 'rain';
+  else if (/(api|fire|bara|flame|panas|lava|asap)/.test(p)) mode = 'fire';
+  else if (/(cyber|jaring|koneksi|node|geometri|futuristik|grid|teknologi)/.test(p)) mode = 'cyber';
+
+  let colors = ['#00d4ff', '#3b82f6', '#ffffff'];
+  let bg = '#05070c';
+  if (/(merah|api|lava|red|bara)/.test(p)) { colors = ['#ff3b30', '#ff9500', '#ffd60a']; bg = '#120505'; }
+  else if (/(hijau|matrix|green|alam|daun)/.test(p)) { colors = ['#00ff88', '#10b981', '#a7f3d0']; bg = '#021008'; }
+  else if (/(ungu|galaksi|purple|violet|nebula)/.test(p)) { colors = ['#a855f7', '#ec4899', '#38bdf8']; bg = '#090312'; }
+  else if (/(emas|gold|kuning|yellow|sunset|senja)/.test(p)) { colors = ['#facc15', '#fb923c', '#fde047']; bg = '#120c02'; }
+  else if (/(pink|merah muda|magenta|cyberpunk)/.test(p)) { colors = ['#ff007f', '#00f0ff', '#ffe600']; bg = '#0b0414'; }
+  else if (/(salju|snow|putih|white|es|ice)/.test(p)) { colors = ['#ffffff', '#e0f2fe', '#7dd3fc']; bg = '#08121e'; }
+
+  let speed = parseFloat(document.getElementById('animSpeed').value) || 1.0;
+  if (/(cepat|fast|kencang|kilat)/.test(p)) speed = 2.0;
+  else if (/(lambat|slow|pelan|tenang|santai)/.test(p)) speed = 0.5;
+  document.getElementById('animSpeed').value = speed;
+  document.getElementById('valAnimSpeed').textContent = `${speed.toFixed(1)}x`;
+
+  return {
+    mode,
+    colors,
+    bg,
+    speed,
+    count: parseInt(document.getElementById('animCount').value, 10) || 80,
+    label: promptText.trim()
+  };
+}
+
+function initAnimItems() {
+  animItems = [];
+  const w = animCanvas.width;
+  const h = animCanvas.height;
+  for (let i = 0; i < animConfig.count; i++) {
+    animItems.push({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: Math.random() * 3.5 + 1.2,
+      vx: (Math.random() - 0.5) * 2.2,
+      vy: (Math.random() - 0.5) * 2.2,
+      color: animConfig.colors[i % animConfig.colors.length],
+      alpha: Math.random() * 0.7 + 0.3
+    });
+  }
+}
+
+function renderAnimFrame() {
+  const w = animCanvas.width;
+  const h = animCanvas.height;
+  animTick += 0.025 * animConfig.speed;
+
+  animCtx.fillStyle = animConfig.bg;
+  animCtx.globalAlpha = animConfig.mode === 'fire' || animConfig.mode === 'rain' ? 0.25 : 0.35;
+  animCtx.fillRect(0, 0, w, h);
+  animCtx.globalAlpha = 1;
+
+  if (animConfig.mode === 'wave') {
+    for (let j = 0; j < 3; j++) {
+      animCtx.beginPath();
+      animCtx.strokeStyle = animConfig.colors[j % animConfig.colors.length];
+      animCtx.lineWidth = 3 + j;
+      for (let x = 0; x <= w; x += 12) {
+        const y = h / 2 + Math.sin(x * 0.012 + animTick * (1.2 + j * 0.35) + j) * (50 + j * 25);
+        if (x === 0) animCtx.moveTo(x, y);
+        else animCtx.lineTo(x, y);
+      }
+      animCtx.stroke();
+    }
+  } else {
+    animItems.forEach((p, idx) => {
+      if (animConfig.mode === 'rain') {
+        p.y += (5 + p.r * 2) * animConfig.speed;
+        if (p.y > h) { p.y = -10; p.x = Math.random() * w; }
+        animCtx.strokeStyle = p.color;
+        animCtx.lineWidth = 2;
+        animCtx.beginPath();
+        animCtx.moveTo(p.x, p.y);
+        animCtx.lineTo(p.x, p.y + 14);
+        animCtx.stroke();
+      } else if (animConfig.mode === 'fire') {
+        p.y -= (2.5 + p.r) * animConfig.speed;
+        p.x += Math.sin(animTick * 3 + idx) * 1.2;
+        if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
+        animCtx.fillStyle = p.color;
+        animCtx.beginPath();
+        animCtx.arc(p.x, p.y, p.r * 1.8, 0, Math.PI * 2);
+        animCtx.fill();
+      } else {
+        p.x += p.vx * animConfig.speed;
+        p.y += p.vy * animConfig.speed;
+        if (p.x < 0 || p.x > w) p.vx *= -1;
+        if (p.y < 0 || p.y > h) p.vy *= -1;
+
+        animCtx.fillStyle = p.color;
+        animCtx.globalAlpha = p.alpha;
+        animCtx.beginPath();
+        animCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        animCtx.fill();
+
+        if (animConfig.mode === 'cyber') {
+          for (let k = idx + 1; k < animItems.length; k++) {
+            const p2 = animItems[k];
+            const dist = Math.hypot(p.x - p2.x, p.y - p2.y);
+            if (dist < 110) {
+              animCtx.strokeStyle = p.color;
+              animCtx.globalAlpha = (1 - dist / 110) * 0.45;
+              animCtx.lineWidth = 1;
+              animCtx.beginPath();
+              animCtx.moveTo(p.x, p.y);
+              animCtx.lineTo(p2.x, p2.y);
+              animCtx.stroke();
+            }
+          }
+        }
+        animCtx.globalAlpha = 1;
+      }
+    });
+  }
+
+  animFrameId = requestAnimationFrame(renderAnimFrame);
+}
+
+document.getElementById('btnGenerateAnim').addEventListener('click', () => {
+  const promptText = document.getElementById('animPrompt').value.trim();
+  if (!promptText) return alert('Silakan masukkan deskripsi prompt animasi terlebih dahulu!');
+
+  animConfig = parsePromptToConfig(promptText);
+  animCanvas.width = 1280;
+  animCanvas.height = 720;
+
+  video.style.display = 'none';
+  emptyState.style.display = 'none';
+  animCanvas.classList.remove('hidden');
+
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  initAnimItems();
+  renderAnimFrame();
+  animStatus.textContent = `Aktif: Mode "${animConfig.mode}" | Prompt: "${animConfig.label}"`;
+});
+
+document.getElementById('btnStopAnim').addEventListener('click', () => {
+  if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+  animCanvas.classList.add('hidden');
+  if (video.src) video.style.display = 'block';
+  else emptyState.style.display = 'block';
+  animStatus.textContent = 'Animasi dihentikan.';
+});
+
+document.getElementById('animSpeed').addEventListener('input', (e) => {
+  animConfig.speed = parseFloat(e.target.value);
+  document.getElementById('valAnimSpeed').textContent = `${e.target.value}x`;
+});
+
+document.getElementById('animCount').addEventListener('input', (e) => {
+  animConfig.count = parseInt(e.target.value, 10);
+  document.getElementById('valAnimCount').textContent = e.target.value;
+  if (animFrameId) initAnimItems();
+});
+
+document.getElementById('btnRecordAnim').addEventListener('click', () => {
+  if (!animFrameId) return alert('Klik "Buat Animasi" terlebih dahulu!');
+  const durationSec = Math.max(2, Math.min(30, parseInt(document.getElementById('animDuration').value, 10) || 5));
+
+  const stream = animCanvas.captureStream(30);
+  const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+  const chunks = [];
+
+  recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `NRcut-animasi-${Date.now()}.webm`;
+    a.click();
+    animStatus.textContent = `Selesai! Video animasi (${durationSec} detik) berhasil diunduh.`;
+  };
+
+  recorder.start();
+  animStatus.textContent = `Merekam animasi selama ${durationSec} detik...`;
+  setTimeout(() => { recorder.stop(); }, durationSec * 1000);
+});
+
+// --- Sistem Login Password Admin ---
+const loginModal = document.getElementById('loginModal');
+const adminModal = document.getElementById('adminModal');
+const loginError = document.getElementById('loginError');
+const getAdminPass = () => localStorage.getItem('nrcut_admin_pass') || 'admin123';
+
+document.getElementById('btnAdmin').addEventListener('click', () => {
+  if (sessionStorage.getItem('nrcut_admin_auth') === 'true') {
+    adminModal.classList.remove('hidden');
+  } else {
+    document.getElementById('adminLoginPass').value = '';
+    loginError.classList.add('hidden');
+    loginModal.classList.remove('hidden');
+  }
+});
+document.getElementById('closeLogin').addEventListener('click', () => loginModal.classList.add('hidden'));
+document.getElementById('closeAdmin').addEventListener('click', () => adminModal.classList.add('hidden'));
+
+document.getElementById('btnLoginSubmit').addEventListener('click', () => {
+  if (document.getElementById('adminLoginPass').value === getAdminPass()) {
+    sessionStorage.setItem('nrcut_admin_auth', 'true');
+    loginModal.classList.add('hidden');
+    adminModal.classList.remove('hidden');
+  } else {
+    loginError.classList.remove('hidden');
+  }
+});
+document.getElementById('btnLogoutAdmin').addEventListener('click', () => {
+  sessionStorage.removeItem('nrcut_admin_auth');
+  adminModal.classList.add('hidden');
+});
+
+// --- Simpan Pengaturan Admin ---
+let uploadedLogoData = null;
+document.getElementById('adminLogoUpload').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { uploadedLogoData = reader.result; };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('btnSaveAdmin').addEventListener('click', () => {
+  const newName = document.getElementById('adminAppName').value.trim() || 'NRcut';
+  const urlLogo = document.getElementById('adminLogoUrl').value.trim();
+  const newTheme = document.getElementById('adminThemeColor').value;
+  const newPass = document.getElementById('adminNewPass').value.trim();
+
+  localStorage.setItem('nrcut_name', newName);
+  localStorage.setItem('nrcut_theme', newTheme);
+  if (uploadedLogoData) { localStorage.setItem('nrcut_logo', uploadedLogoData); uploadedLogoData = null; }
+  else if (urlLogo) { localStorage.setItem('nrcut_logo', urlLogo); }
+  if (newPass) { localStorage.setItem('nrcut_admin_pass', newPass); document.getElementById('adminNewPass').value = ''; }
+
+  loadBranding();
+  adminModal.classList.add('hidden');
+  alert('Pengaturan Admin berhasil disimpan!');
+});
