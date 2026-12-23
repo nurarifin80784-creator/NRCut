@@ -115,4 +115,57 @@ input[type="password"] {
 }
 .error-text { color: #f87171; font-size: 0.85rem; margin-top: 6px; }
 .hidden { display: none !important; }
+/* Badge PRO */
+.badge-pro {
+  background: var(--accent); color: #000; font-size: 0.65rem;
+  font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: 0.5px;
+}
 
+/* Preset & Ratio Grid */
+.preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.preset-btn, .ratio-btn {
+  background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border);
+  padding: 8px; border-radius: 6px; font-size: 0.78rem;
+}
+.preset-btn.active, .ratio-btn.active, .preset-btn:hover, .ratio-btn:hover {
+  border-color: var(--accent); color: var(--accent);
+}
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+
+/* Form Elements */
+select {
+  background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+  padding: 8px; border-radius: 6px; outline: none;
+}
+.checkbox-row { flex-direction: row !important; align-items: center; gap: 8px; cursor: pointer; }
+.checkbox-row input { width: 16px; height: 16px; accent-color: var(--accent); }
+.upload-box.small { padding: 14px 10px; }
+.upload-box.small i { font-size: 1.4rem; }
+.info-box {
+  background: var(--bg-card); border: 1px solid var(--border); padding: 10px;
+  border-radius: 8px; font-size: 0.78rem; color: var(--text-muted); margin-top: 14px; line-height: 1.6;
+}
+.info-box code { background: var(--bg-dark); padding: 1px 5px; border-radius: 4px; color: var(--accent); }
+
+/* Canvas Wrapper & Aspect Ratio */
+.canvas-wrapper {
+  width: 100%; max-width: 780px; height: 68vh; display: flex; align-items: center; justify-content: center;
+}
+.video-container {
+  max-height: 100%; max-width: 100%; aspect-ratio: 16/9;
+  transition: aspect-ratio 0.25s ease;
+}
+#videoPreview { transition: transform 0.2s ease; }
+
+/* Vignette & Watermark */
+#vignetteLayer {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle, rgba(0,0,0,0) 45%, rgba(0,0,0,0.75) 100%);
+}
+#watermarkDisplay {
+  position: absolute; top: 14px; right: 14px; width: 42px; height: 42px;
+  border-radius: 8px; opacity: 0.85; pointer-events: none; object-fit: cover;
+}
+#textOverlayDisplay.pos-top { top: 10%; bottom: auto; }
+#textOverlayDisplay.pos-center { top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+#textOverlayDisplay.pos-bottom { bottom: 12%; top: auto; }
